@@ -531,7 +531,9 @@ local function SampleTick()
 		RecordStatSnapshot(t, bossUnit, tankIdx)
 	end
 
-	if recDot and recDot:IsShown() then
+	if RR.UpdateRecTimer then
+		RR:UpdateRecTimer(floor(now - fightStart))
+	elseif recDot and recDot:IsShown() then
 		local sec = floor(now - fightStart)
 		recDot.fs:SetText(format("REC %d:%02d", floor(sec / 60), sec % 60))
 	end
@@ -609,9 +611,13 @@ function RR:StartRecording(label, manual)
 	driver:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 	driver:SetScript("OnUpdate", OnRecordUpdate)
 
-	local dot = EnsureRecDot()
-	dot.fs:SetText("REC 0:00")
-	dot:Show()
+	if RR.RefreshUI then
+		RR:RefreshUI()
+	else
+		local dot = EnsureRecDot()
+		dot.fs:SetText("REC 0:00")
+		dot:Show()
+	end
 
 	PrintMsg(format("Recording started: |cffffd100%s|r (%s — %s)", bossName, mode, zoneName))
 end
@@ -653,6 +659,7 @@ function RR:StopRecording(manualStop)
 		currentFight = nil
 		isRecording = false
 		isManualRec = false
+		if RR.RefreshUI then RR:RefreshUI() end
 		return
 	end
 
@@ -668,6 +675,55 @@ function RR:StopRecording(manualStop)
 	currentFight = nil
 	isRecording = false
 	isManualRec = false
+	if RR.RefreshUI then RR:RefreshUI() end
+end
+
+-- Public State Accessors for RaidReplayUI.lua -----------------------
+
+function RR:GetDB()
+	return db
+end
+
+function RR:GetMaxFights()
+	return MAX_SAVED_FIGHTS
+end
+
+function RR:IsRecording()
+	return isRecording, currentFight, fightStart
+end
+
+function RR:DeleteFight(index)
+	if not db or not db.fights or not db.fights[index] then return end
+	local f = tremove(db.fights, index)
+	PrintMsg(format("Deleted |cffffd100%s|r.", f and f.boss or "fight"))
+	if RR.RefreshUI then RR:RefreshUI() end
+end
+
+function RR:ClearFights()
+	if not db then return end
+	db.fights = {}
+	PrintMsg("Cleared all saved fight recordings.")
+	if RR.RefreshUI then RR:RefreshUI() end
+end
+
+function RR:ToggleAutoRaid()
+	if not db then return end
+	db.autoRaid = not db.autoRaid
+	PrintMsg("Auto-record Raids: " .. (db.autoRaid and "|cff33ff66ON|r" or "|cffff5555OFF|r"))
+	if RR.RefreshUI then RR:RefreshUI() end
+end
+
+function RR:ToggleAutoDG()
+	if not db then return end
+	db.autoDG = not db.autoDG
+	PrintMsg("Auto-record 5-man Dungeons (DG): " .. (db.autoDG and "|cff33ff66ON|r" or "|cffff5555OFF|r"))
+	if RR.RefreshUI then RR:RefreshUI() end
+end
+
+function RR:TogglePill()
+	if not db then return end
+	db.showPill = not db.showPill
+	if RR.RefreshUI then RR:RefreshUI() end
 end
 
 -- Combat Log Event Handler (3.3.5a direct args) ---------------------
@@ -836,8 +892,10 @@ driver:SetScript("OnEvent", function(_, event, ...)
 			RaidReplayDB.fights = RaidReplayDB.fights or {}
 			if RaidReplayDB.autoRaid == nil then RaidReplayDB.autoRaid = true end
 			if RaidReplayDB.autoDG == nil then RaidReplayDB.autoDG = true end
+			if RaidReplayDB.showPill == nil then RaidReplayDB.showPill = true end
 			db = RaidReplayDB
-			PrintMsg(format("Ready! Auto-Rec: Raid=%s, DG=%s  •  Type |cffffff00/replay|r for commands.",
+			if RR.InitUI then RR:InitUI() end
+			PrintMsg(format("Ready! Auto-Rec: Raid=%s, DG=%s  •  Click the |cff00e5ffReplay|r pill or type |cffffff00/replay|r.",
 				db.autoRaid and "|cff33ff66ON|r" or "|cffff5555OFF|r",
 				db.autoDG and "|cff33ff66ON|r" or "|cffff5555OFF|r"))
 		end
@@ -866,7 +924,11 @@ SlashCmdList["RAIDREPLAY"] = function(msg)
 	local cmd, rest = msg:match("^(%S+)%s*(.*)$")
 	cmd = lower(cmd or "")
 
-	if cmd == "start" or cmd == "rec" then
+	if cmd == "" or cmd == "ui" or cmd == "show" or cmd == "config" then
+		if RR.ToggleUI then
+			RR:ToggleUI()
+		end
+	elseif cmd == "start" or cmd == "rec" then
 		if isRecording then
 			PrintMsg("Already recording! Use |cffffff00/replay stop|r to finish.")
 		else
@@ -879,15 +941,11 @@ SlashCmdList["RAIDREPLAY"] = function(msg)
 			PrintMsg("Not currently recording.")
 		end
 	elseif cmd == "dg" or cmd == "dungeon" then
-		if db then
-			db.autoDG = not db.autoDG
-			PrintMsg("Auto-record 5-man Dungeons (DG): " .. (db.autoDG and "|cff33ff66ON|r" or "|cffff5555OFF|r"))
-		end
+		RR:ToggleAutoDG()
 	elseif cmd == "raid" then
-		if db then
-			db.autoRaid = not db.autoRaid
-			PrintMsg("Auto-record Raids: " .. (db.autoRaid and "|cff33ff66ON|r" or "|cffff5555OFF|r"))
-		end
+		RR:ToggleAutoRaid()
+	elseif cmd == "pill" or cmd == "btn" then
+		RR:TogglePill()
 	elseif cmd == "list" then
 		local fights = db and db.fights or {}
 		PrintMsg(format("Saved fights (%d):", #fights))
@@ -896,8 +954,7 @@ SlashCmdList["RAIDREPLAY"] = function(msg)
 			PrintMsg(format("  #%d [%s] %s — %s (%.1fs, %d deaths)", i, f.mode or "?", f.boss or "?", f.result or "?", f.duration or 0, f.deaths or 0))
 		end
 	elseif cmd == "clear" then
-		if db then db.fights = {} end
-		PrintMsg("Cleared all saved fight recordings.")
+		RR:ClearFights()
 	else
 		local n = (db and db.fights) and #db.fights or 0
 		PrintMsg(format("Status: %s  |  Saved fights: |cffffd100%d|r  |  Auto Raid: %s  |  Auto DG: %s",
@@ -905,10 +962,10 @@ SlashCmdList["RAIDREPLAY"] = function(msg)
 			n,
 			(db and db.autoRaid) and "|cff33ff66ON|r" or "|cffff5555OFF|r",
 			(db and db.autoDG) and "|cff33ff66ON|r" or "|cffff5555OFF|r"))
+		print("  |cffffff00/replay|r — Open the RaidReplay UI panel")
 		print("  |cffffff00/replay start|r (or |cffffff00/replay start ICC25|r) — Start recording now")
 		print("  |cffffff00/replay stop|r — Stop & save recording")
-		print("  |cffffff00/replay dg|r — Toggle 5-man Dungeon (DG) auto-recording")
-		print("  |cffffff00/replay raid|r — Toggle Raid auto-recording")
+		print("  |cffffff00/replay dg|r | |cffffff00/replay raid|r | |cffffff00/replay pill|r — Toggle options")
 		print("  |cffffff00/replay list|r | |cffffff00/replay clear|r — Manage saved fights")
 	end
 end
