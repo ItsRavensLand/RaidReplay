@@ -1,0 +1,8 @@
+## Interface: 30300
+## Title: |cff00e5ffRaidReplay|r
+## Notes: Ultra-light 2D position & combat log recorder for Raids and 5-man Dungeons (DG). Export to RaidReplay Web Studio after the fight.
+## Author: Council of Nerds
+## Version: 1.0.0
+## SavedVariables: RaidReplayDB
+
+RaidReplay.lua

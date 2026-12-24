@@ -1,0 +1,7 @@
+# Extracted WoW client map PNGs (auto-extracted from local WoW Data/*.MPQ by wow_maps.py)
+studio/mapcache/
+studio/shares/
+studio/__pycache__/
+*.pyc
+.DS_Store
+*.zip

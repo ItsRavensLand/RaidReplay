@@ -1,0 +1,2197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RaidReplay</title>
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: #111113;
+    --surface-2: #18181b;
+    --surface-hover: #202024;
+    --border: #26262a;
+    --border-strong: #3a3a40;
+    --text: #f4f4f5;
+    --text-dim: #a1a1aa;
+    --text-muted: #71717a;
+    --gold: #eab308;
+    --red: #ef4444;
+    --green: #22c55e;
+    --purple: #a855f7;
+    --blue: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { display: flex; }
+
+  /* --- Drawers --- */
+  .sidebar, .inspector-drawer {
+    width: 256px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: width 0.16s ease, border-color 0.16s ease;
+    overflow: hidden;
+  }
+  .sidebar { border-right: 1px solid var(--border); }
+  .inspector-drawer { width: 280px; border-left: 1px solid var(--border); }
+  .sidebar.collapsed, .inspector-drawer.collapsed { width: 0; border-color: transparent; }
+
+  .side-head {
+    height: 40px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .side-title {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  .side-title em { font-style: normal; color: var(--gold); }
+
+  .seg {
+    display: flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .side-filters {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .seg button {
+    flex: 1;
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 6px;
+    border-radius: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--text-dim); }
+  .seg button.active { background: var(--surface-2); color: var(--text); }
+
+  .scroll-pane {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+  .scroll-pane::-webkit-scrollbar { width: 5px; }
+  .scroll-pane::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .fight-row {
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(38, 38, 42, 0.55);
+    border-left: 2px solid transparent;
+    cursor: pointer;
+  }
+  .fight-row:hover { background: var(--surface-2); }
+  .fight-row.active { background: #1a1a1f; border-left-color: var(--gold); }
+  .fr-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .fr-boss { font-size: 12.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fr-res { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; flex-shrink: 0; }
+  .fr-res.kill { color: var(--green); }
+  .fr-res.wipe { color: var(--red); }
+  .fr-res.other { color: var(--text-muted); }
+  .fr-sub { margin-top: 3px; font-size: 11px; color: var(--text-muted); display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+
+  .side-foot {
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 6px;
+  }
+
+  /* --- Event Feed & Director Rows --- */
+  .ev-row {
+    padding: 7px 11px;
+    border-bottom: 1px solid rgba(38, 38, 42, 0.45);
+    border-left: 2px solid transparent;
+    cursor: pointer;
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .ev-row:hover { background: var(--surface-2); }
+  .ev-row.ev-death { border-left-color: var(--red); }
+  .ev-row.ev-rez   { border-left-color: var(--green); }
+  .ev-row.ev-cast  { border-left-color: var(--gold); }
+  .ev-row.ev-debuff { border-left-color: var(--purple); }
+  .ev-row.ev-lust  { border-left-color: var(--blue); }
+  .ev-t {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    min-width: 40px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ev-body { flex: 1; min-width: 0; }
+  .ev-body b { font-weight: 600; }
+
+  .dir-box {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .dir-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  .inp-row { display: flex; gap: 5px; }
+  .inp {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 3px;
+    padding: 5px 7px;
+    font-size: 11.5px;
+    width: 100%;
+    outline: none;
+  }
+  .inp:focus { border-color: var(--border-strong); }
+  .cue-row {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 6px 8px;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .cue-row .cue-del {
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .cue-row .cue-del:hover { color: var(--red); }
+
+  /* Party Live Meter & Detail Card (Right Drawer) */
+  .party-detail {
+    padding: 9px 10px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .pd-name { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .pd-role { font-size: 10px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+  .pd-aggro-pill {
+    font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 2px;
+    background: rgba(239,68,68,0.22); color: #fca5a5; border: 1px solid rgba(239,68,68,0.55);
+  }
+  .pd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .pd-stat {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 5px 7px;
+  }
+  .pd-stat-lbl { font-size: 9.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.3px; }
+  .pd-stat-val { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .pd-stat-sub { font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .pd-bar-bg { height: 3px; background: #1e1e24; border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .pd-bar-fill { height: 100%; border-radius: 2px; }
+  .pd-meta { font-size: 10.5px; color: var(--text-dim); display: flex; gap: 10px; flex-wrap: wrap; }
+  .pd-note { font-size: 10px; color: var(--text-muted); font-style: italic; }
+
+  .party-row {
+    position: relative;
+    padding: 5px 8px;
+    margin-bottom: 3px;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    background: var(--surface-2);
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .party-row:hover { border-color: var(--border-strong); }
+  .party-row.active { border-color: #a1a1aa; background: #1c1c22; }
+  .party-row.dead { opacity: 0.55; }
+  .party-bar {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    pointer-events: none;
+    opacity: 0.24;
+  }
+  .party-left { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .party-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .party-nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 112px; }
+  .party-right { position: relative; z-index: 1; font-family: ui-monospace, monospace; font-size: 11px; color: var(--text); white-space: nowrap; }
+  .party-right span { color: var(--text-muted); font-size: 10px; margin-left: 3px; }
+
+  /* --- Main Workspace --- */
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .toolbar {
+    min-height: 40px;
+    padding: 5px 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tb-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .tb-sep { width: 1px; height: 16px; background: var(--border); margin: 0 3px; }
+
+  .btn {
+    height: 26px;
+    padding: 0 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 3px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
+  .btn.on { background: #232329; border-color: #52525b; color: var(--text); }
+  .btn.export { background: #1c1917; border-color: #854d0e; color: #facc15; }
+  .btn.export:hover { background: #292524; border-color: #ca8a04; color: #fef08a; }
+  .btn.share { background: #13221a; border-color: #15803d; color: #86efac; }
+  .btn.share:hover { background: #183024; border-color: #22c55e; color: #dcfce7; }
+  .btn.ghost { background: transparent; border-color: transparent; }
+  .btn.ghost:hover { background: var(--surface-2); border-color: var(--border); }
+
+  .stage-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    background: #060608;
+    position: relative;
+  }
+  canvas {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    border: 1px solid var(--border);
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+
+  /* --- Timeline Dock --- */
+  .dock {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 7px 12px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .scrub-row { display: flex; align-items: center; gap: 10px; }
+  .timecode {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    min-width: 104px;
+  }
+  .timecode span { color: var(--text-muted); font-weight: 400; }
+  .scrub-track { flex: 1; position: relative; height: 18px; display: flex; align-items: center; }
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: #27272a;
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 11px; height: 11px; border-radius: 50%;
+    background: var(--text); border: 2px solid var(--bg);
+    box-shadow: 0 0 0 1px var(--border-strong);
+  }
+  .death-ticks { position: absolute; inset: 0; pointer-events: none; }
+  .death-tick { position: absolute; top: 3px; width: 2px; height: 12px; background: var(--red); opacity: 0.9; }
+  .cue-tick { position: absolute; top: 5px; width: 3px; height: 8px; background: var(--gold); opacity: 0.9; }
+
+  .transport-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .status-txt { font-size: 11.5px; color: var(--gold); }
+  .hint-txt { font-size: 11px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <div class="side-title">RAID<em>REPLAY</em></div>
+      <button class="btn ghost" id="btnRefresh" title="Rescan SavedVariables">↻</button>
+    </div>
+    <div class="side-filters">
+      <div class="seg">
+        <button class="active" data-filter="ALL">All</button>
+        <button data-filter="RAID">Raid</button>
+        <button data-filter="DG">DG</button>
+      </div>
+    </div>
+    <div class="scroll-pane" id="fightList"></div>
+    <div class="side-foot">
+      <label class="btn" style="flex:1">
+        Upload RaidReplay.lua
+        <input type="file" id="luaFileInput" accept=".lua" style="display:none" />
+      </label>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="toolbar">
+      <div class="tb-group">
+        <button class="btn ghost" id="btnToggleSide" title="Fight List">☰</button>
+        <div class="tb-sep"></div>
+        <div class="seg" id="aspectSeg">
+          <button class="active" data-aspect="16:9">16:9</button>
+          <button data-aspect="9:16">9:16</button>
+        </div>
+        <div class="seg" id="mapSeg">
+          <button class="active" data-map="zoomed">Zoomed</button>
+          <button data-map="full">Full Map</button>
+          <button data-map="off">Clean</button>
+        </div>
+        <button class="btn on" id="btnCamFollow">Follow</button>
+        <button class="btn on" id="btnRange">10y Ring</button>
+        <button class="btn on" id="btnNames">Names</button>
+        <button class="btn on" id="btnDeathsPanel">Deaths</button>
+      </div>
+      <div class="tb-group">
+        <span class="status-txt" id="exportStatus"></span>
+        <button class="btn share" id="btnShare" title="Create public shareable replay link">Share Link</button>
+        <button class="btn export" id="btnExport">Export MP4</button>
+        <button class="btn on" id="btnToggleRight" title="Events & Reels Director">Timeline</button>
+      </div>
+    </header>
+
+    <div class="stage-wrap">
+      <canvas id="stage" width="1280" height="720"></canvas>
+    </div>
+
+    <footer class="dock">
+      <div class="scrub-row">
+        <div class="timecode" id="timeReadout">0:00.0 <span>/ 0:00.0</span></div>
+        <div class="scrub-track">
+          <input type="range" id="scrubber" min="0" max="100" step="0.05" value="0" />
+          <div class="death-ticks" id="deathTicks"></div>
+        </div>
+      </div>
+      <div class="transport-row">
+        <div class="tb-group">
+          <button class="btn on" id="btnPlay" style="min-width:64px">▶ Play</button>
+          <button class="btn" id="btnRestart" title="Restart">↺</button>
+          <div class="tb-sep"></div>
+          <div class="seg" id="speedSeg">
+            <button data-speed="0.25">0.25×</button>
+            <button data-speed="0.5">0.5×</button>
+            <button class="active" data-speed="1">1×</button>
+            <button data-speed="2">2×</button>
+            <button data-speed="4">4×</button>
+          </div>
+        </div>
+        <div class="hint-txt">Hover hero: Stats · Click hero: Lock · Scroll: Zoom · Drag: Pan · Space: Play</div>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Right Drawer: Party Stats + Event Timeline + Reels Director -->
+  <aside class="inspector-drawer" id="rightDrawer">
+    <div class="side-head">
+      <div class="seg" id="rightTabSeg" style="flex:1">
+        <button class="active" data-rtab="party">Party</button>
+        <button data-rtab="events">Events</button>
+        <button data-rtab="director">Director</button>
+      </div>
+    </div>
+
+    <!-- Tab 1: Live Party / Raid Meter + Click Detail Breakdown -->
+    <div id="tabParty" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div class="side-filters">
+        <div class="seg" id="partyMetricSeg">
+          <button class="active" data-pm="dmg">DMG</button>
+          <button data-pm="heal">Heal</button>
+          <button data-pm="dt">Taken</button>
+          <button data-pm="thr">Aggro</button>
+        </div>
+      </div>
+      <div id="partyDetailBox"></div>
+      <div class="scroll-pane" id="partyList"></div>
+    </div>
+
+    <!-- Tab 2: Click-to-Jump Event Log -->
+    <div id="tabEvents" style="display:none;flex-direction:column;flex:1;min-height:0">
+      <div class="side-filters">
+        <div class="seg" id="evFilterSeg">
+          <button class="active" data-ef="ALL">All</button>
+          <button data-ef="DEATH">Deaths</button>
+          <button data-ef="MECH">Mechanics</button>
+        </div>
+      </div>
+      <div class="scroll-pane" id="eventList"></div>
+    </div>
+
+    <!-- Tab 3: Reels Director (Captions + Auto Slow-Mo) -->
+    <div id="tabDirector" style="display:none;flex-direction:column;flex:1;min-height:0;overflow-y:auto">
+      <div class="dir-box">
+        <button class="btn export" id="btnAutoDirect" style="width:100%">Auto-Direct Highlights & Slow-Mo</button>
+
+        <div class="dir-label" style="margin-top:4px">Add Caption at Current Time</div>
+        <input class="inp" id="capText" placeholder="e.g. 1 bolt. 5 deaths." />
+        <div class="inp-row">
+          <input class="inp" id="capDur" type="number" step="0.5" value="2.5" style="width:70px" title="Duration (sec)" />
+          <button class="btn on" id="btnAddCaption" style="flex:1">+ Add Caption</button>
+        </div>
+        <div id="captionList" style="display:flex;flex-direction:column;gap:4px"></div>
+
+        <div class="dir-label" style="margin-top:8px">Add Slow-Mo Cue</div>
+        <div class="inp-row">
+          <input class="inp" id="sloDur" type="number" step="0.5" value="3.0" style="width:62px" title="Duration (sec)" />
+          <select class="inp" id="sloSpeed" style="width:72px">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="2">2×</option>
+          </select>
+          <button class="btn on" id="btnAddSlo" style="flex:1">+ Slow-Mo</button>
+        </div>
+        <div id="slowmoList" style="display:flex;flex-direction:column;gap:4px"></div>
+
+        <button class="btn ghost" id="btnClearDirector" style="margin-top:4px;color:var(--text-muted)">Clear All Cues</button>
+      </div>
+    </div>
+  </aside>
+
+<script>
+const CLASS_COLORS = {
+  DEATHKNIGHT: "#C41F3B", DRUID: "#FF7D0A", HUNTER: "#ABD473",
+  MAGE: "#69CCF0", PALADIN: "#F58CBA", PRIEST: "#FFFFFF",
+  ROGUE: "#FFF569", SHAMAN: "#0070DE", WARLOCK: "#9482C9", WARRIOR: "#C79C6E"
+};
+const CLASS_GRID = {
+  WARRIOR: [0, 0], MAGE: [1, 0], ROGUE: [2, 0], DRUID: [3, 0],
+  HUNTER: [0, 1], SHAMAN: [1, 1], PRIEST: [2, 1], WARLOCK: [3, 1],
+  PALADIN: [0, 2], DEATHKNIGHT: [1, 2]
+};
+
+// Mechanic aura visual color styles
+const DEBUFF_STYLE = {
+  "Defile":             { stroke: "#a855f7", fill: "rgba(168,85,247,0.28)", radiusMul: 1.1 },
+  "Necrotic Plague":    { stroke: "#22c55e", fill: "rgba(34,197,94,0.24)",  radiusMul: 0.9 },
+  "Frost Beacon":       { stroke: "#38bdf8", fill: "rgba(56,189,248,0.28)", radiusMul: 1.0 },
+  "Hoarfrost":          { stroke: "#38bdf8", fill: "rgba(56,189,248,0.26)", radiusMul: 0.9 },
+  "Coldflame":          { stroke: "#60a5fa", fill: "rgba(96,165,250,0.25)", radiusMul: 0.85 },
+  "Fiery Combustion":   { stroke: "#f97316", fill: "rgba(249,115,22,0.28)", radiusMul: 1.05 },
+  "Soul Consumption":   { stroke: "#818cf8", fill: "rgba(129,140,248,0.28)",radiusMul: 1.05 },
+  "Legion Flame":       { stroke: "#ef4444", fill: "rgba(239,68,68,0.26)",  radiusMul: 0.9 },
+  "Impaled":            { stroke: "#ef4444", fill: "rgba(239,68,68,0.28)",  radiusMul: 0.8 },
+  "Overlord's Brand":   { stroke: "#facc15", fill: "rgba(250,204,21,0.24)", radiusMul: 0.9 },
+};
+function getDebuffStyle(name) {
+  return DEBUFF_STYLE[name] || { stroke: "#c084fc", fill: "rgba(192,132,252,0.22)", radiusMul: 0.85 };
+}
+
+const classSheetImg = new Image();
+let classSheetReady = false;
+classSheetImg.onload = () => { classSheetReady = true; drawFrame(); };
+classSheetImg.src = "assets/classes.png";
+
+const bossSkullImg = new Image();
+let bossSkullReady = false;
+bossSkullImg.onload = () => { bossSkullReady = true; drawFrame(); };
+bossSkullImg.src = "assets/boss_skull.png";
+
+function drawClassIconCircle(cx, cy, r, classKey, isDead) {
+  const cell = CLASS_GRID[classKey];
+  if (!classSheetReady || !cell) return false;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  const inset = 5;
+  const sx = cell[0] * 64 + inset;
+  const sy = cell[1] * 64 + inset;
+  const sw = 64 - inset * 2;
+  if (isDead) ctx.filter = "grayscale(100%) brightness(42%)";
+  ctx.drawImage(classSheetImg, sx, sy, sw, sw, cx - r, cy - r, r * 2, r * 2);
+  ctx.restore();
+  return true;
+}
+
+let allSummaries = [];
+let uploadedFights = {};
+let activeFilter = "ALL";
+let evFilter = "ALL";
+let fight = null;
+let parsedTicks = [];
+let parsedStatTicks = [];
+let parsedTotals = {};
+let parsedEvents = [];
+let hasFullStats = false;
+let partyMetric = "dmg";
+let lastPartyDomTs = 0;
+let bounds = { minX: 4000, maxX: 6000, minY: 4000, maxY: 6000 };
+
+// Director cues (per loaded fight)
+let captions = [];   // { t, dur, text }
+let slowmoCues = []; // { t, dur, rate }
+
+let curTime = 0;
+let playing = false;
+let speed = 1.0;
+let lastFrameTs = null;
+let reelsMode = false;
+let showRange = true;
+let showNames = true;
+let showDeathCard = true;
+let mapZoomMode = "zoomed";
+let camFollow = true;
+let camX = null, camY = null;
+let camSpanW = null, camSpanH = null;
+let bossMapX = null, bossMapY = null;
+let panOffsetX = 0, panOffsetY = 0;
+let isPanning = false, panLastX = 0, panLastY = 0, didPan = false;
+let userZoomMul = 1.0;
+let mapImg = null;
+let mapImgLoaded = false;
+let selectedIdx = null;
+let hoveredIdx = null;
+let hasFfmpeg = false;
+let publicBaseUrl = "";
+let isExporting = false;
+
+const WOW_MAP_W = 1002;
+const WOW_MAP_H = 668;
+const PUBLIC_SHARE_FALLBACK = "https://31-70-102-188.sslip.io/replay";
+
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+
+function fmtTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = (sec % 60).toFixed(1).padStart(4, "0");
+  return `${m}:${s}`;
+}
+
+function fmtNum(n) {
+  n = Math.round(n || 0);
+  if (n >= 1000000) return (n / 1000000).toFixed(2) + "M";
+  if (n >= 10000) return (n / 1000).toFixed(1) + "k";
+  if (n >= 1000) return (n / 1000).toFixed(2) + "k";
+  return String(n);
+}
+
+async function initApp() {
+  const qs = new URLSearchParams(window.location.search);
+  const shareId = qs.get("s");
+  await fetchFightList(!!shareId);
+  if (shareId) {
+    try {
+      const res = await fetch(`api/share?id=${encodeURIComponent(shareId)}`);
+      if (res.ok) {
+        const shared = await res.json();
+        uploadedFights[shared.uid] = shared;
+        await fetchFightList(true);
+        loadFight(shared.uid);
+        return;
+      }
+    } catch (e) {}
+  }
+  if (!fight && allSummaries.length > 0) loadFight(allSummaries[0].uid);
+}
+
+async function fetchFightList(skipAutoLoad) {
+  const res = await fetch("api/fights");
+  const data = await res.json();
+  hasFfmpeg = !!data.has_ffmpeg;
+  publicBaseUrl = data.public_base || "";
+  allSummaries = [...Object.values(uploadedFights).map(f => ({
+    uid: f.uid, boss: f.boss, zone: f.zone, mode: f.mode, result: f.result,
+    duration: f.duration, deaths: f.deaths, ts: f.ts, source: f.source, players: (f.roster || []).length
+  })), ...(data.fights || [])];
+  renderFightList();
+  if (!skipAutoLoad && !fight && allSummaries.length > 0) loadFight(allSummaries[0].uid);
+}
+
+function renderFightList() {
+  const el = document.getElementById("fightList");
+  el.innerHTML = "";
+  const list = allSummaries.filter(f => activeFilter === "ALL" || f.mode === activeFilter);
+  if (list.length === 0) {
+    el.innerHTML = `<div style="padding:14px;color:var(--text-muted);font-size:11.5px;line-height:1.5">No ${activeFilter} logs yet.<br>Upload <b>RaidReplay.lua</b> below or pull a boss in-game.</div>`;
+    return;
+  }
+  for (const f of list) {
+    const div = document.createElement("div");
+    div.className = "fight-row" + (fight && fight.uid === f.uid ? " active" : "");
+    const resCls = f.result === "KILL" ? "kill" : (f.result === "WIPE" ? "wipe" : "other");
+    const label = (f.boss && f.boss !== "[name]") ? f.boss : f.zone;
+    div.innerHTML = `
+      <div class="fr-top">
+        <span class="fr-boss">${label}</span>
+        <span class="fr-res ${resCls}">${f.result || f.mode}</span>
+      </div>
+      <div class="fr-sub">
+        <span>${f.mode} · ${f.zone}</span>
+        <span>${fmtTime(f.duration || 0)} · ${f.deaths || 0}☠</span>
+      </div>`;
+    div.onclick = () => loadFight(f.uid);
+    el.appendChild(div);
+  }
+}
+
+async function loadFight(uid) {
+  playing = false;
+  updatePlayBtn();
+  if (uploadedFights[uid]) {
+    fight = uploadedFights[uid];
+  } else {
+    const res = await fetch(`api/fight?uid=${encodeURIComponent(uid)}`);
+    fight = await res.json();
+  }
+  parseFightData(fight);
+  loadFightMapImage(fight);
+  captions = Array.isArray(fight.captions) ? [...fight.captions] : [];
+  slowmoCues = Array.isArray(fight.slowmoCues) ? [...fight.slowmoCues] : [];
+  curTime = 0;
+  selectedIdx = null;
+  hoveredIdx = null;
+  userZoomMul = 1.0;
+  camX = null; camY = null; camSpanW = null; camSpanH = null;
+  bossMapX = null; bossMapY = null;
+  panOffsetX = 0; panOffsetY = 0;
+  document.getElementById("scrubber").max = Math.max(0.1, fight.duration || 1);
+  document.getElementById("scrubber").value = 0;
+  renderDeathTicks();
+  renderFightList();
+  renderEventFeed();
+  renderDirectorLists();
+  renderPartyStats(true);
+  drawFrame();
+}
+
+function loadFightMapImage(f) {
+  mapImg = null;
+  mapImgLoaded = false;
+  if (!f || !f.zone) return;
+  const params = new URLSearchParams({
+    zone: f.zone || "",
+    mapFile: f.mapFile || "",
+    floor: String(f.floor || 0)
+  });
+  const img = new Image();
+  img.onload = () => { mapImg = img; mapImgLoaded = true; drawFrame(); };
+  img.src = `api/map?${params.toString()}`;
+}
+
+function parseFightData(f) {
+  parsedTicks = [];
+  parsedStatTicks = [];
+  parsedTotals = {};
+  parsedEvents = [];
+  hasFullStats = false;
+  let minX = 10000, maxX = 0, minY = 10000, maxY = 0;
+
+  for (const line of (f.ticks || [])) {
+    const [tStr, bhpStr, tankStr, pStr] = line.split("|");
+    const players = {};
+    if (pStr) {
+      for (const seg of pStr.split(";")) {
+        if (!seg) continue;
+        const [idPart, rest] = seg.split(":");
+        if (!rest) continue;
+        const [x, y, hp] = rest.split(",").map(Number);
+        const idx = Number(idPart);
+        players[idx] = { x, y, hp };
+        if (x > 0 && y > 0) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    parsedTicks.push({
+      t: parseFloat(tStr) || 0,
+      bossHP: parseFloat(bhpStr) || 0,
+      tankIdx: parseInt(tankStr, 10) || 0,
+      players
+    });
+  }
+
+  for (const line of (f.events || [])) {
+    const [tStr, kind, idxStr, dmgStr, spell, src] = line.split("|");
+    parsedEvents.push({
+      t: parseFloat(tStr) || 0,
+      kind,
+      idx: parseInt(idxStr, 10) || 0,
+      dmg: parseInt(dmgStr, 10) || 0,
+      spell: spell || "",
+      src: src || ""
+    });
+  }
+
+  // Parse 1 Hz combat stats snapshots (Damage Done, Damage Taken, Healing Done, Threat %)
+  for (const line of (f.statTicks || [])) {
+    const [tStr, sStr] = line.split("|");
+    const stats = {};
+    if (sStr) {
+      for (const seg of sStr.split(";")) {
+        if (!seg) continue;
+        const [idPart, rest] = seg.split(":");
+        if (!rest) continue;
+        const [dmg, dt, heal, thr] = rest.split(",").map(Number);
+        stats[Number(idPart)] = { dmg: dmg || 0, dt: dt || 0, heal: heal || 0, thr: thr || 0 };
+      }
+    }
+    parsedStatTicks.push({ t: parseFloat(tStr) || 0, stats });
+  }
+  hasFullStats = parsedStatTicks.length > 0;
+
+  // Parse fight totals (including interrupts & dispels)
+  const rawTotals = f.totals;
+  if (Array.isArray(rawTotals)) {
+    rawTotals.forEach((line, i) => {
+      if (typeof line !== "string") return;
+      const [dmg, dt, heal, ints, disps] = line.split(",").map(Number);
+      parsedTotals[i + 1] = { dmg: dmg || 0, dt: dt || 0, heal: heal || 0, ints: ints || 0, disps: disps || 0 };
+    });
+  } else if (rawTotals && typeof rawTotals === "object") {
+    for (const [k, line] of Object.entries(rawTotals)) {
+      if (typeof line !== "string") continue;
+      const [dmg, dt, heal, ints, disps] = line.split(",").map(Number);
+      parsedTotals[Number(k)] = { dmg: dmg || 0, dt: dt || 0, heal: heal || 0, ints: ints || 0, disps: disps || 0 };
+    }
+  }
+
+  if (minX >= maxX || minY >= maxY) {
+    bounds = { minX: 4000, maxX: 6000, minY: 4000, maxY: 6000 };
+  } else {
+    const padX = Math.max(350, (maxX - minX) * 0.28);
+    const padY = Math.max(350, (maxY - minY) * 0.28);
+    bounds = { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY };
+  }
+}
+
+function renderDeathTicks() {
+  const el = document.getElementById("deathTicks");
+  el.innerHTML = "";
+  const dur = Math.max(0.1, fight.duration || 1);
+  for (const ev of parsedEvents) {
+    if (ev.kind === "DEATH") {
+      const pct = Math.min(100, Math.max(0, (ev.t / dur) * 100));
+      const d = document.createElement("div");
+      d.className = "death-tick";
+      d.style.left = pct + "%";
+      el.appendChild(d);
+    }
+  }
+  for (const c of captions) {
+    const pct = Math.min(100, Math.max(0, (c.t / dur) * 100));
+    const d = document.createElement("div");
+    d.className = "cue-tick";
+    d.style.left = pct + "%";
+    el.appendChild(d);
+  }
+}
+
+function renderEventFeed() {
+  const el = document.getElementById("eventList");
+  el.innerHTML = "";
+  const roster = (fight && fight.roster) || [];
+  const rows = parsedEvents.filter(ev => {
+    if (ev.kind === "HIT") return false;
+    if (ev.kind === "DEBUFF" && ev.dmg === 0) return false;
+    if (evFilter === "DEATH") return ev.kind === "DEATH" || ev.kind === "REZ";
+    if (evFilter === "MECH") return ev.kind === "CAST" || ev.kind === "DEBUFF" || ev.kind === "LUST";
+    return true;
+  });
+  if (rows.length === 0) {
+    el.innerHTML = `<div style="padding:14px;color:var(--text-muted);font-size:11.5px">No events recorded for this filter.</div>`;
+    return;
+  }
+  for (const ev of rows) {
+    const div = document.createElement("div");
+    const pl = ev.idx > 0 ? roster[ev.idx - 1] : null;
+    const pCol = pl ? (CLASS_COLORS[pl.c] || "#fff") : "#f4f4f5";
+    let cls = "ev-cast", text = "";
+    if (ev.kind === "DEATH") {
+      cls = "ev-death";
+      const dmgTxt = ev.dmg > 0 ? ` <span style="color:#f87171">(-${ev.dmg.toLocaleString()})</span>` : "";
+      text = `<b style="color:${pCol}">${pl ? pl.n : "?"}</b> died to <b>${ev.spell}</b>${dmgTxt}`;
+    } else if (ev.kind === "REZ") {
+      cls = "ev-rez";
+      text = `<b style="color:${pCol}">${pl ? pl.n : "?"}</b> revived (<span style="color:#4ade80">${ev.spell}</span>)`;
+    } else if (ev.kind === "DEBUFF") {
+      cls = "ev-debuff";
+      text = `<b style="color:${pCol}">${pl ? pl.n : "?"}</b> got <b style="color:#c084fc">${ev.spell}</b>`;
+    } else if (ev.kind === "LUST") {
+      cls = "ev-lust";
+      text = `<b style="color:#38bdf8">${ev.spell}</b> by ${ev.src}`;
+    } else if (ev.kind === "CAST") {
+      cls = "ev-cast";
+      text = `Boss cast <b style="color:#facc15">${ev.spell}</b>`;
+    } else if (ev.kind === "INT") {
+      cls = "ev-rez";
+      text = `<b style="color:${pCol}">${pl ? pl.n : "?"}</b> interrupted <b style="color:#38bdf8">${ev.spell}</b>`;
+    }
+    div.className = "ev-row " + cls;
+    div.innerHTML = `<span class="ev-t">${fmtTime(ev.t)}</span><span class="ev-body">${text}</span>`;
+    div.title = "Click to jump 2s before this event";
+    div.onclick = () => {
+      curTime = Math.max(0, ev.t - 2.0);
+      if (ev.idx > 0) selectedIdx = ev.idx;
+      playing = true;
+      updatePlayBtn();
+      drawFrame();
+    };
+    el.appendChild(div);
+  }
+}
+
+function renderDirectorLists() {
+  const capEl = document.getElementById("captionList");
+  capEl.innerHTML = "";
+  captions.sort((a, b) => a.t - b.t);
+  captions.forEach((c, i) => {
+    const row = document.createElement("div");
+    row.className = "cue-row";
+    row.innerHTML = `<span style="cursor:pointer" title="Jump here"><b>${fmtTime(c.t)}</b> (${c.dur}s) — ${c.text}</span><button class="cue-del">✕</button>`;
+    row.querySelector("span").onclick = () => { curTime = c.t; drawFrame(); };
+    row.querySelector(".cue-del").onclick = () => { captions.splice(i, 1); renderDirectorLists(); renderDeathTicks(); drawFrame(); };
+    capEl.appendChild(row);
+  });
+
+  const sloEl = document.getElementById("slowmoList");
+  sloEl.innerHTML = "";
+  slowmoCues.sort((a, b) => a.t - b.t);
+  slowmoCues.forEach((s, i) => {
+    const row = document.createElement("div");
+    row.className = "cue-row";
+    row.innerHTML = `<span style="cursor:pointer"><b>${fmtTime(s.t)}</b> → ${fmtTime(s.t + s.dur)} @ <b style="color:var(--gold)">${s.rate}×</b></span><button class="cue-del">✕</button>`;
+    row.querySelector("span").onclick = () => { curTime = s.t; drawFrame(); };
+    row.querySelector(".cue-del").onclick = () => { slowmoCues.splice(i, 1); renderDirectorLists(); drawFrame(); };
+    sloEl.appendChild(row);
+  });
+}
+
+function getEffectiveSpeed(t) {
+  for (const s of slowmoCues) {
+    if (t >= s.t && t <= s.t + s.dur) return s.rate;
+  }
+  return speed;
+}
+
+function getInterpolatedState(t) {
+  if (parsedTicks.length === 0) return { bossHP: 100, tankIdx: 0, players: {} };
+  let i = 0;
+  while (i < parsedTicks.length - 1 && parsedTicks[i + 1].t <= t) i++;
+  const a = parsedTicks[i];
+  const b = parsedTicks[Math.min(i + 1, parsedTicks.length - 1)];
+  const span = Math.max(0.001, b.t - a.t);
+  const alpha = b === a ? 0 : Math.min(1, Math.max(0, (t - a.t) / span));
+
+  const players = {};
+  for (const idxStr of Object.keys(a.players)) {
+    const pa = a.players[idxStr];
+    const pb = b.players[idxStr] || pa;
+    players[idxStr] = {
+      x: pa.x + (pb.x - pa.x) * alpha,
+      y: pa.y + (pb.y - pa.y) * alpha,
+      hp: pa.hp + (pb.hp - pa.hp) * alpha
+    };
+  }
+  return {
+    bossHP: a.bossHP + (b.bossHP - a.bossHP) * alpha,
+    tankIdx: a.tankIdx || b.tankIdx,
+    players
+  };
+}
+
+function getInterpolatedStats(t, state) {
+  const roster = (fight && fight.roster) || [];
+  const res = {};
+  let maxDmg = 1, maxDt = 1, maxHeal = 1;
+
+  if (parsedStatTicks.length > 0) {
+    let i = 0;
+    while (i < parsedStatTicks.length - 1 && parsedStatTicks[i + 1].t <= t) i++;
+    const a = parsedStatTicks[i];
+    const b = parsedStatTicks[Math.min(i + 1, parsedStatTicks.length - 1)];
+    const span = Math.max(0.001, b.t - a.t);
+    const alpha = b === a ? 0 : Math.min(1, Math.max(0, (t - a.t) / span));
+
+    for (let idx = 1; idx <= roster.length; idx++) {
+      const sa = a.stats[idx] || { dmg: 0, dt: 0, heal: 0, thr: 0 };
+      const sb = b.stats[idx] || sa;
+      const dmg = Math.round(sa.dmg + (sb.dmg - sa.dmg) * alpha);
+      const dt = Math.round(sa.dt + (sb.dt - sa.dt) * alpha);
+      const heal = Math.round(sa.heal + (sb.heal - sa.heal) * alpha);
+      const thr = Math.round(sa.thr + (sb.thr - sa.thr) * alpha);
+      const tot = parsedTotals[idx];
+      res[idx] = {
+        dmg, dt, heal,
+        thr: (idx === state.tankIdx && thr < 100) ? 100 : thr,
+        ints: tot ? tot.ints : 0,
+        disps: tot ? tot.disps : 0
+      };
+      if (dmg > maxDmg) maxDmg = dmg;
+      if (dt > maxDt) maxDt = dt;
+      if (heal > maxHeal) maxHeal = heal;
+    }
+  } else {
+    // Graceful fallback for older recordings (before 1 Hz stats): sum logged HITs for Damage Taken & tankIdx for Aggro
+    for (let idx = 1; idx <= roster.length; idx++) {
+      res[idx] = { dmg: 0, dt: 0, heal: 0, thr: (idx === state.tankIdx) ? 100 : 0, ints: 0, disps: 0 };
+    }
+    for (const ev of parsedEvents) {
+      if (ev.t > t) break;
+      if (ev.kind === "HIT" && res[ev.idx]) {
+        res[ev.idx].dt += ev.dmg;
+        if (res[ev.idx].dt > maxDt) maxDt = res[ev.idx].dt;
+      } else if (ev.kind === "INT" && res[ev.idx]) {
+        res[ev.idx].ints += 1;
+      }
+    }
+  }
+  return { byIdx: res, maxDmg, maxDt, maxHeal };
+}
+
+function renderPartyStats(force) {
+  const now = performance.now();
+  if (!force && playing && now - lastPartyDomTs < 240) return;
+  lastPartyDomTs = now;
+
+  const listEl = document.getElementById("partyList");
+  const detailEl = document.getElementById("partyDetailBox");
+  if (!listEl || !detailEl || !fight) return;
+
+  const roster = fight.roster || [];
+  const state = getInterpolatedState(curTime);
+  const st = getInterpolatedStats(curTime, state);
+  const elapsed = Math.max(1, curTime);
+
+  // Count deaths so far per player
+  const deathsByPlayer = {};
+  for (const ev of parsedEvents) {
+    if (ev.t > curTime) break;
+    if (ev.kind === "DEATH") deathsByPlayer[ev.idx] = (deathsByPlayer[ev.idx] || 0) + 1;
+  }
+
+  // Selected player detail breakdown card at top of Party tab
+  const detIdx = selectedIdx || hoveredIdx;
+  if (detIdx && roster[detIdx - 1]) {
+    const pl = roster[detIdx - 1];
+    const ps = st.byIdx[detIdx] || { dmg: 0, dt: 0, heal: 0, thr: 0, ints: 0, disps: 0 };
+    const pPos = state.players[detIdx];
+    const hpPct = pPos ? Math.round(pPos.hp) : 0;
+    const isAggro = (detIdx === state.tankIdx) || ps.thr >= 100;
+    const col = CLASS_COLORS[pl.c] || "#fff";
+    const dmgPct = Math.min(100, (ps.dmg / st.maxDmg) * 100);
+    const dtPct = Math.min(100, (ps.dt / st.maxDt) * 100);
+    const healPct = Math.min(100, (ps.heal / st.maxHeal) * 100);
+    const thrPct = Math.min(100, Math.max(0, ps.thr));
+    const noteHtml = !hasFullStats
+      ? `<div class="pd-note">Old recording: /reload in WoW to record live DMG, Heal &amp; Threat on next fights.</div>`
+      : "";
+    detailEl.innerHTML = `
+      <div class="party-detail" style="border-top:2px solid ${col}">
+        <div class="pd-head">
+          <div class="pd-name" style="color:${col}">${pl.n} <span class="pd-role">${pl.r || "DPS"}</span></div>
+          <div style="display:flex;align-items:center;gap:5px">
+            ${isAggro ? `<span class="pd-aggro-pill">AGGRO</span>` : ""}
+            <span style="font-size:11px;font-weight:700;color:${hpPct <= 0 ? "#ef4444" : "#86efac"}">${hpPct}% HP</span>
+          </div>
+        </div>
+        <div class="pd-grid">
+          <div class="pd-stat">
+            <div class="pd-stat-lbl">Damage Done</div>
+            <div class="pd-stat-val" style="color:#fb923c">${fmtNum(ps.dmg)}</div>
+            <div class="pd-stat-sub">${fmtNum(ps.dmg / elapsed)}/s</div>
+            <div class="pd-bar-bg"><div class="pd-bar-fill" style="width:${dmgPct}%;background:#f97316"></div></div>
+          </div>
+          <div class="pd-stat">
+            <div class="pd-stat-lbl">Healing Done</div>
+            <div class="pd-stat-val" style="color:#4ade80">${fmtNum(ps.heal)}</div>
+            <div class="pd-stat-sub">${fmtNum(ps.heal / elapsed)}/s</div>
+            <div class="pd-bar-bg"><div class="pd-bar-fill" style="width:${healPct}%;background:#22c55e"></div></div>
+          </div>
+          <div class="pd-stat">
+            <div class="pd-stat-lbl">Damage Taken</div>
+            <div class="pd-stat-val" style="color:#f87171">${fmtNum(ps.dt)}</div>
+            <div class="pd-stat-sub">${fmtNum(ps.dt / elapsed)}/s</div>
+            <div class="pd-bar-bg"><div class="pd-bar-fill" style="width:${dtPct}%;background:#ef4444"></div></div>
+          </div>
+          <div class="pd-stat">
+            <div class="pd-stat-lbl">Aggro / Threat</div>
+            <div class="pd-stat-val" style="color:${isAggro ? "#f87171" : "#facc15"}">${thrPct}%</div>
+            <div class="pd-stat-sub">${isAggro ? "Tanking Boss" : "Threat"}</div>
+            <div class="pd-bar-bg"><div class="pd-bar-fill" style="width:${thrPct}%;background:${isAggro ? "#ef4444" : "#eab308"}"></div></div>
+          </div>
+        </div>
+        <div class="pd-meta">
+          <span>Deaths: <b>${deathsByPlayer[detIdx] || 0}</b></span>
+          ${ps.ints > 0 ? `<span>Interrupts: <b style="color:#38bdf8">${ps.ints}</b></span>` : ""}
+          ${ps.disps > 0 ? `<span>Dispels: <b style="color:#c084fc">${ps.disps}</b></span>` : ""}
+        </div>
+        ${noteHtml}
+      </div>`;
+  } else {
+    detailEl.innerHTML = `<div class="party-detail" style="color:var(--text-muted);font-size:11px">Click any hero on the map or below to inspect Damage, Healing, Taken &amp; Aggro.</div>`;
+  }
+
+  // Sort party rows by selected metric
+  const items = roster.map((pl, i) => {
+    const idx = i + 1;
+    const ps = st.byIdx[idx] || { dmg: 0, dt: 0, heal: 0, thr: 0 };
+    const val = partyMetric === "dmg" ? ps.dmg : (partyMetric === "heal" ? ps.heal : (partyMetric === "dt" ? ps.dt : ps.thr));
+    return { idx, pl, ps, val };
+  }).sort((a, b) => b.val - a.val);
+
+  const topVal = Math.max(1, partyMetric === "thr" ? 100 : (items[0] ? items[0].val : 1));
+  const barCol = partyMetric === "dmg" ? "#f97316" : (partyMetric === "heal" ? "#22c55e" : (partyMetric === "dt" ? "#ef4444" : "#eab308"));
+
+  listEl.innerHTML = "";
+  for (const it of items) {
+    const col = CLASS_COLORS[it.pl.c] || "#ccc";
+    const pPos = state.players[it.idx];
+    const isDead = pPos && pPos.hp <= 0.5;
+    const isAggro = (it.idx === state.tankIdx) || it.ps.thr >= 100;
+    const pct = Math.min(100, (it.val / topVal) * 100);
+    const valStr = partyMetric === "thr"
+      ? `${it.val}%${isAggro ? " <span>AGGRO</span>" : ""}`
+      : `${fmtNum(it.val)}<span>(${fmtNum(it.val / elapsed)}/s)</span>`;
+
+    const row = document.createElement("div");
+    row.className = "party-row" + (selectedIdx === it.idx ? " active" : "") + (isDead ? " dead" : "");
+    row.innerHTML = `
+      <div class="party-bar" style="width:${pct}%;background:${partyMetric === "thr" && isAggro ? "#ef4444" : barCol}"></div>
+      <div class="party-left">
+        <span class="party-dot" style="background:${col}"></span>
+        <span class="party-nm" style="color:${col}">${it.pl.n}</span>
+      </div>
+      <div class="party-right">${valStr}</div>`;
+    row.onclick = () => {
+      selectedIdx = (selectedIdx === it.idx) ? null : it.idx;
+      renderPartyStats(true);
+      drawFrame();
+    };
+    listEl.appendChild(row);
+  }
+}
+
+let lastTokenScreenPos = [];
+
+function drawFrame() {
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "#0a0a0c";
+  ctx.fillRect(0, 0, W, H);
+  if (!fight) return;
+
+  const state = getInterpolatedState(curTime);
+  const roster = fight.roster || [];
+  const effSpeed = getEffectiveSpeed(curTime);
+
+  // Compute active debuffs, active bloodlust, active boss cast, deaths, and recent hits per player
+  const activeDebuffs = {}; // idx -> Set(spellName)
+  const recentHits = {};    // idx -> [ {t, spell, dmg} ]
+  let deathsSoFar = 0;
+  const deathsByPlayer = {};
+  let activeLust = null;
+  let activeCast = null;
+
+  for (const ev of parsedEvents) {
+    if (ev.t > curTime) break;
+    if (ev.kind === "DEATH") {
+      deathsSoFar++;
+      deathsByPlayer[ev.idx] = (deathsByPlayer[ev.idx] || 0) + 1;
+    } else if (ev.kind === "HIT") {
+      if (!recentHits[ev.idx]) recentHits[ev.idx] = [];
+      recentHits[ev.idx].push(ev);
+      if (recentHits[ev.idx].length > 3) recentHits[ev.idx].shift();
+    } else if (ev.kind === "DEBUFF") {
+      if (!activeDebuffs[ev.idx]) activeDebuffs[ev.idx] = new Set();
+      if (ev.dmg === 1) activeDebuffs[ev.idx].add(ev.spell);
+      else activeDebuffs[ev.idx].delete(ev.spell);
+    } else if (ev.kind === "LUST") {
+      const durSec = (ev.dmg || 40000) / 1000;
+      if (curTime <= ev.t + durSec) {
+        activeLust = { spell: ev.spell, rem: (ev.t + durSec) - curTime };
+      }
+    } else if (ev.kind === "CAST") {
+      const castSec = Math.max(1.0, (ev.dmg || 2000) / 1000);
+      if (curTime <= ev.t + castSec) {
+        activeCast = { spell: ev.spell, prog: Math.min(1, (curTime - ev.t) / castSec), rem: (ev.t + castSec) - curTime };
+      }
+    }
+  }
+
+  const hudTopPx = reelsMode ? 148 : 110;
+  const safeH = Math.max(120, H - hudTopPx - 28);
+  const safeW = Math.max(120, W - 36);
+
+  let fMinX = Infinity, fMaxX = -Infinity, fMinY = Infinity, fMaxY = -Infinity;
+  for (let i = 1; i <= roster.length; i++) {
+    const pt = state.players[i];
+    if (pt && pt.x > 0 && pt.y > 0) {
+      const mx = (pt.x / 10000) * WOW_MAP_W;
+      const my = (pt.y / 10000) * WOW_MAP_H;
+      if (mx < fMinX) fMinX = mx;
+      if (mx > fMaxX) fMaxX = mx;
+      if (my < fMinY) fMinY = my;
+      if (my > fMaxY) fMaxY = my;
+    }
+  }
+  const bMinX = (bounds.minX / 10000) * WOW_MAP_W;
+  const bMaxX = (bounds.maxX / 10000) * WOW_MAP_W;
+  const bMinY = (bounds.minY / 10000) * WOW_MAP_H;
+  const bMaxY = (bounds.maxY / 10000) * WOW_MAP_H;
+  if (!isFinite(fMinX)) {
+    fMinX = bMinX; fMaxX = bMaxX; fMinY = bMinY; fMaxY = bMaxY;
+  }
+
+  let viewMinX, viewMaxX, viewMinY, viewMaxY;
+  if (mapZoomMode === "full") {
+    viewMinX = 0; viewMaxX = WOW_MAP_W;
+    viewMinY = 0; viewMaxY = WOW_MAP_H;
+  } else {
+    let targetX = (bMinX + bMaxX) * 0.5;
+    let targetY = (bMinY + bMaxY) * 0.5;
+    let targetSpanW = Math.max(70, (bMaxX - bMinX) * 1.15);
+    let targetSpanH = Math.max(52, (bMaxY - bMinY) * 1.15);
+
+    if (camFollow) {
+      if (selectedIdx && state.players[selectedIdx] && state.players[selectedIdx].x > 0) {
+        const fp = state.players[selectedIdx];
+        targetX = (fp.x / 10000) * WOW_MAP_W;
+        targetY = (fp.y / 10000) * WOW_MAP_H;
+        targetSpanW = Math.max(70, (fMaxX - fMinX) * 1.45);
+        targetSpanH = Math.max(52, (fMaxY - fMinY) * 1.45);
+      } else if (roster.length <= 1) {
+        targetX = (fMinX + fMaxX) * 0.5;
+        targetY = (fMinY + fMaxY) * 0.5;
+        targetSpanW = Math.max(120, (bMaxX - bMinX) * 1.25);
+        targetSpanH = Math.max(85, (bMaxY - bMinY) * 1.25);
+      } else {
+        targetX = (fMinX + fMaxX) * 0.5;
+        targetY = (fMinY + fMaxY) * 0.5;
+        targetSpanW = Math.max(68, (fMaxX - fMinX) * 1.55);
+        targetSpanH = Math.max(50, (fMaxY - fMinY) * 1.55);
+      }
+    }
+
+    if (camX === null || camY === null || !playing) {
+      camX = targetX; camY = targetY;
+      camSpanW = targetSpanW; camSpanH = targetSpanH;
+    } else {
+      camX += (targetX - camX) * 0.12;
+      camY += (targetY - camY) * 0.12;
+      camSpanW += (targetSpanW - camSpanW) * 0.10;
+      camSpanH += (targetSpanH - camSpanH) * 0.10;
+    }
+
+    let spanW = camSpanW / userZoomMul;
+    let spanH = camSpanH / userZoomMul;
+    const safeAspect = safeW / safeH;
+    if (spanW / spanH < safeAspect) spanW = spanH * safeAspect;
+    else spanH = spanW / safeAspect;
+
+    const cX = camX + panOffsetX;
+    const cY = camY + panOffsetY;
+    viewMinX = cX - spanW * 0.5;
+    viewMaxX = cX + spanW * 0.5;
+    viewMinY = cY - spanH * 0.5;
+    viewMaxY = cY + spanH * 0.5;
+  }
+
+  const sc = Math.min(safeW / Math.max(1, viewMaxX - viewMinX), safeH / Math.max(1, viewMaxY - viewMinY));
+  const offX = (W - (viewMaxX - viewMinX) * sc) * 0.5;
+  const offY = hudTopPx + (safeH - (viewMaxY - viewMinY) * sc) * 0.5;
+
+  const zoomScaleFactor = Math.min(1.35, Math.max(0.48, Math.pow(sc / 5.2, 0.55)));
+  const tokenR = Math.round((reelsMode ? 16 : 15) * zoomScaleFactor);
+  const bossR = Math.round(20 * zoomScaleFactor);
+  const ringRWorld = Math.max(22, Math.min(180, 12.5 * sc));
+
+  const toScreen = (x, y) => {
+    const mx = (x / 10000) * WOW_MAP_W;
+    const my = (y / 10000) * WOW_MAP_H;
+    return [offX + (mx - viewMinX) * sc, offY + (my - viewMinY) * sc];
+  };
+
+  // Real WoW map or clean grid
+  if (mapZoomMode !== "off" && mapImgLoaded && mapImg) {
+    const [mLeft, mTop] = toScreen(0, 0);
+    const [mRight, mBottom] = toScreen(10000, 10000);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(mapImg, mLeft, mTop, mRight - mLeft, mBottom - mTop);
+    ctx.fillStyle = activeLust ? "rgba(28, 16, 6, 0.28)" : "rgba(8, 8, 10, 0.30)";
+    ctx.fillRect(0, 0, W, H);
+    const topGrad = ctx.createLinearGradient(0, 0, 0, hudTopPx + 35);
+    topGrad.addColorStop(0, "rgba(6, 6, 8, 0.92)");
+    topGrad.addColorStop(0.7, "rgba(6, 6, 8, 0.52)");
+    topGrad.addColorStop(1, "rgba(6, 6, 8, 0)");
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, W, hudTopPx + 35);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,0.04)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  let aliveCount = 0;
+  for (let i = 1; i <= roster.length; i++) {
+    const p = state.players[i];
+    if (p && p.hp > 0.5) aliveCount++;
+  }
+
+  // Boss token (anchored to boss target/tank, or smoothly centered in group for vehicle/untargeted encounters like Eregos)
+  const isManualNoBoss = (fight.boss === "Manual Recording" || fight.boss === "[name]") && state.tankIdx <= 0;
+  const tankPos = state.tankIdx > 0 ? state.players[state.tankIdx] : null;
+
+  let targetBossMX = null, targetBossMY = null;
+  let bossEstimated = false;
+
+  // Compute centroid of living players (used for boss facing offset or untargeted/vehicle fallback)
+  let sumPX = 0, sumPY = 0, cntP = 0;
+  for (let i = 1; i <= roster.length; i++) {
+    const p = state.players[i];
+    if (p && p.x > 0 && p.y > 0 && p.hp > 0.5) {
+      sumPX += (p.x / 10000) * WOW_MAP_W;
+      sumPY += (p.y / 10000) * WOW_MAP_H;
+      cntP++;
+    }
+  }
+  // If everyone died, fall back to all valid player coords
+  if (cntP === 0) {
+    for (let i = 1; i <= roster.length; i++) {
+      const p = state.players[i];
+      if (p && p.x > 0 && p.y > 0) {
+        sumPX += (p.x / 10000) * WOW_MAP_W;
+        sumPY += (p.y / 10000) * WOW_MAP_H;
+        cntP++;
+      }
+    }
+  }
+
+  if (tankPos && tankPos.x > 0 && tankPos.y > 0) {
+    const tmx = (tankPos.x / 10000) * WOW_MAP_W;
+    const tmy = (tankPos.y / 10000) * WOW_MAP_H;
+    // Place boss just in front of tank (in map coords corresponding to ~bossR+tokenR+6 px)
+    const worldOffset = (bossR + tokenR + 6) / Math.max(0.5, sc);
+    let dx = 0, dy = -1;
+    if (cntP > 1) {
+      const cx = sumPX / cntP, cy = sumPY / cntP;
+      const vx = tmx - cx, vy = tmy - cy;
+      const len = Math.hypot(vx, vy);
+      if (len > 1.5) { dx = vx / len; dy = vy / len; }
+    }
+    targetBossMX = tmx + dx * worldOffset;
+    targetBossMY = tmy + dy * worldOffset;
+  } else if (!isManualNoBoss && cntP > 0) {
+    // Vehicle / untargeted boss (e.g. Ley-Guardian Eregos): float smoothly at group centroid
+    targetBossMX = sumPX / cntP;
+    targetBossMY = sumPY / cntP;
+    bossEstimated = true;
+  }
+
+  if (targetBossMX !== null && targetBossMY !== null) {
+    if (bossMapX === null || bossMapY === null || !playing) {
+      bossMapX = targetBossMX;
+      bossMapY = targetBossMY;
+    } else {
+      const lerpRate = bossEstimated ? 0.08 : 0.18;
+      bossMapX += (targetBossMX - bossMapX) * lerpRate;
+      bossMapY += (targetBossMY - bossMapY) * lerpRate;
+    }
+
+    const bossX = offX + (bossMapX - viewMinX) * sc;
+    const bossY = offY + (bossMapY - viewMinY) * sc;
+    const bossDead = state.bossHP <= 0.5 && fight.result === "KILL";
+
+    if (showRange && !selectedIdx && !bossDead) {
+      ctx.save();
+      ctx.strokeStyle = activeCast ? "rgba(250, 204, 21, 0.55)" : "rgba(255, 255, 255, 0.40)";
+      ctx.fillStyle = activeCast ? "rgba(250, 204, 21, 0.07)" : "rgba(255, 255, 255, 0.05)";
+      ctx.lineWidth = activeCast ? 2 : 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(bossX, bossY, ringRWorld, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(244, 244, 245, 0.85)";
+      ctx.font = "600 11px -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("10y", bossX, bossY - ringRWorld - 6);
+      ctx.restore();
+    }
+
+    ctx.save();
+    if (activeCast && !bossDead) {
+      const castPulse = 1 + 0.14 * Math.sin(curTime * 12);
+      ctx.beginPath();
+      ctx.arc(bossX, bossY, (bossR + 6) * castPulse, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.shadowColor = "rgba(0,0,0,0.8)";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(bossX, bossY, bossR, 0, Math.PI * 2);
+    ctx.fillStyle = bossDead ? "#141416" : "#18090c";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = bossDead ? "#52525b" : (activeCast ? "#facc15" : "#ef4444");
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    if (bossSkullReady) {
+      ctx.globalAlpha = bossDead ? 0.35 : 1.0;
+      const sk = Math.round(bossR * 1.35);
+      ctx.drawImage(bossSkullImg, bossX - sk / 2, bossY - sk / 2, sk, sk);
+      ctx.globalAlpha = 1.0;
+    }
+    if (bossDead) {
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 2.5;
+      const d = bossR * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(bossX - d, bossY - d); ctx.lineTo(bossX + d, bossY + d);
+      ctx.moveTo(bossX + d, bossY - d); ctx.lineTo(bossX - d, bossY + d);
+      ctx.stroke();
+    }
+    if (showNames && fight.boss) {
+      const label = bossEstimated ? `${fight.boss} (est.)` : fight.boss;
+      ctx.font = `700 ${Math.max(9, Math.round(11 * zoomScaleFactor))}px -apple-system, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(0,0,0,0.88)";
+      ctx.strokeText(label, bossX, bossY + bossR + 13);
+      ctx.fillStyle = bossDead ? "#a1a1aa" : "#fca5a5";
+      ctx.fillText(label, bossX, bossY + bossR + 13);
+    }
+    ctx.restore();
+  }
+
+  // Movement trails
+  const trailStart = Math.max(0, curTime - 3.0);
+  for (let i = 1; i <= roster.length; i++) {
+    const info = roster[i - 1];
+    const col = CLASS_COLORS[info.c] || "#cccccc";
+    ctx.save();
+    ctx.beginPath();
+    let started = false;
+    for (const tk of parsedTicks) {
+      if (tk.t < trailStart) continue;
+      if (tk.t > curTime) break;
+      const pt = tk.players[i];
+      if (!pt || (pt.x === 0 && pt.y === 0)) continue;
+      const [tx, ty] = toScreen(pt.x, pt.y);
+      if (!started) { ctx.moveTo(tx, ty); started = true; }
+      else ctx.lineTo(tx, ty);
+    }
+    if (started) {
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.26;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // WotLK Mechanic Debuff Rings (under player tokens)
+  const pulse = 0.88 + 0.12 * Math.sin(curTime * 8);
+  for (let i = 1; i <= roster.length; i++) {
+    const dset = activeDebuffs[i];
+    if (!dset || dset.size === 0) continue;
+    const p = state.players[i];
+    if (!p || (p.x === 0 && p.y === 0)) continue;
+    const [px, py] = toScreen(p.x, p.y);
+    for (const spellName of dset) {
+      const st = getDebuffStyle(spellName);
+      const mr = Math.max(tokenR + 10, ringRWorld * 0.55 * st.radiusMul) * pulse;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, mr, 0, Math.PI * 2);
+      ctx.fillStyle = st.fill;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = st.stroke;
+      ctx.stroke();
+      ctx.fillStyle = st.stroke;
+      ctx.font = "700 10px -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(spellName, px, py - mr - 4);
+      ctx.restore();
+    }
+  }
+
+  // Draw Player Tokens
+  lastTokenScreenPos = [];
+  for (let i = 1; i <= roster.length; i++) {
+    const info = roster[i - 1];
+    const p = state.players[i];
+    if (!p || (p.x === 0 && p.y === 0)) continue;
+    const [px, py] = toScreen(p.x, p.y);
+    const isDead = p.hp <= 0.5;
+    const col = CLASS_COLORS[info.c] || "#cccccc";
+    lastTokenScreenPos.push({ idx: i, x: px, y: py, r: tokenR + 5 });
+
+    if (showRange && selectedIdx === i) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(234, 179, 8, 0.85)";
+      ctx.fillStyle = "rgba(234, 179, 8, 0.10)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, ringRWorld, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.shadowColor = activeLust && !isDead ? "rgba(234,179,8,0.65)" : "rgba(0,0,0,0.7)";
+    ctx.shadowBlur = activeLust && !isDead ? 10 : 6;
+    ctx.beginPath();
+    ctx.arc(px, py, tokenR, 0, Math.PI * 2);
+    ctx.fillStyle = "#111113";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    drawClassIconCircle(px, py, Math.max(4, tokenR - 1), info.c, isDead);
+
+    ctx.beginPath();
+    ctx.arc(px, py, tokenR, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(1.5, ((i === state.tankIdx) ? 3.0 : 2.0) * zoomScaleFactor);
+    ctx.strokeStyle = isDead ? "#52525b" : col;
+    ctx.stroke();
+
+    if (!isDead) {
+      ctx.beginPath();
+      ctx.arc(px, py, tokenR + 2.5, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (p.hp / 100)));
+      ctx.lineWidth = Math.max(1.5, 1.8 * zoomScaleFactor);
+      ctx.strokeStyle = p.hp < 35 ? "#ef4444" : "#22c55e";
+      ctx.stroke();
+    } else if (bossSkullReady) {
+      const ds = Math.round(tokenR * 1.25);
+      ctx.drawImage(bossSkullImg, px - ds / 2, py - ds / 2, ds, ds);
+    }
+
+    if (showNames && (tokenR >= 10 || selectedIdx === i) && (!isDead || selectedIdx === i)) {
+      const fontPx = Math.max(9, Math.min(12, Math.round(10 * zoomScaleFactor)));
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `600 ${fontPx}px -apple-system, sans-serif`;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.9)";
+      ctx.fillText(info.n, px + 1, py + tokenR + fontPx * 0.9 + 1);
+      ctx.fillStyle = "#f4f4f5";
+      ctx.fillText(info.n, px, py + tokenR + fontPx * 0.9);
+    }
+    ctx.restore();
+  }
+
+  // Floating combat hits & rez popups
+  for (const ev of parsedEvents) {
+    const age = curTime - ev.t;
+    if (age < 0 || age > 1.8) continue;
+    const p = state.players[ev.idx];
+    if (!p || p.x === 0) continue;
+    const [px, py] = toScreen(p.x, p.y);
+    const rise = age * 28;
+    const alpha = Math.max(0, 1 - age / 1.8);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = "center";
+    if (ev.kind === "HIT") {
+      ctx.font = "800 15px -apple-system, sans-serif";
+      ctx.fillStyle = "#000";
+      ctx.fillText(`-${ev.dmg.toLocaleString()}`, px + 1, py - 18 - rise + 1);
+      ctx.fillStyle = "#f87171";
+      ctx.fillText(`-${ev.dmg.toLocaleString()}`, px, py - 18 - rise);
+    } else if (ev.kind === "REZ") {
+      ctx.font = "700 13px -apple-system, sans-serif";
+      ctx.fillStyle = "#4ade80";
+      ctx.fillText(`+${ev.spell}`, px, py - 20 - rise);
+    }
+    ctx.restore();
+  }
+
+  // Feature 2: Live Hero Hover / Click Inspector Card (Damage Done, Taken, Healing, Aggro, Debuffs & Hits)
+  const inspectIdx = hoveredIdx || selectedIdx;
+  if (inspectIdx && roster[inspectIdx - 1] && state.players[inspectIdx]) {
+    const info = roster[inspectIdx - 1];
+    const p = state.players[inspectIdx];
+    const [px, py] = toScreen(p.x, p.y);
+    const stAll = getInterpolatedStats(curTime, state);
+    const ps = stAll.byIdx[inspectIdx] || { dmg: 0, dt: 0, heal: 0, thr: 0, ints: 0, disps: 0 };
+    const elapsed = Math.max(1, curTime);
+    const isAggro = (inspectIdx === state.tankIdx) || ps.thr >= 100;
+    const hits = (recentHits[inspectIdx] || []).slice(-2);
+    const dset = activeDebuffs[inspectIdx];
+    const debuffArr = dset ? [...dset] : [];
+
+    const cardW = 246;
+    const statRowsH = 74;
+    const extraH = (debuffArr.length > 0 ? 15 : 0) + (hits.length > 0 ? 6 + hits.length * 13 : 0) + (!hasFullStats ? 14 : 0);
+    const cardH = 48 + statRowsH + extraH;
+    let cx = Math.min(W - cardW - 12, Math.max(12, px - cardW * 0.5));
+    let cy = py + tokenR + 18;
+    if (cy + cardH > H - 12) cy = Math.max(hudTopPx + 6, py - tokenR - cardH - 12);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 10, 14, 0.95)";
+    ctx.fillRect(cx, cy, cardW, cardH);
+    ctx.strokeStyle = isAggro ? "#ef4444" : (CLASS_COLORS[info.c] || "#52525b");
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(cx, cy, cardW, cardH);
+
+    // Header: Class Name + Role + Deaths + AGGRO badge
+    ctx.textAlign = "left";
+    ctx.fillStyle = CLASS_COLORS[info.c] || "#fff";
+    ctx.font = "700 12px -apple-system, sans-serif";
+    ctx.fillText(info.n, cx + 9, cy + 16);
+
+    if (isAggro) {
+      const nw = ctx.measureText(info.n).width;
+      ctx.fillStyle = "rgba(239,68,68,0.28)";
+      ctx.fillRect(cx + 14 + nw, cy + 6, 42, 13);
+      ctx.strokeStyle = "rgba(239,68,68,0.75)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx + 14 + nw, cy + 6, 42, 13);
+      ctx.fillStyle = "#fca5a5";
+      ctx.font = "800 8.5px -apple-system, sans-serif";
+      ctx.fillText("AGGRO", cx + 18 + nw, cy + 15.5);
+    }
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#a1a1aa";
+    ctx.font = "600 10px -apple-system, sans-serif";
+    const intTag = ps.ints > 0 ? ` · ${ps.ints}⚡` : "";
+    ctx.fillText(`${info.r || "DPS"} · ${deathsByPlayer[inspectIdx] || 0}☠${intTag}`, cx + cardW - 9, cy + 16);
+
+    // Health bar inside inspector card
+    const hbx = cx + 9, hby = cy + 23, hbw = cardW - 18, hbh = 15;
+    ctx.fillStyle = "#18181b";
+    ctx.fillRect(hbx, hby, hbw, hbh);
+    ctx.fillStyle = p.hp < 35 ? "#b91c1c" : "#15803d";
+    ctx.fillRect(hbx, hby, hbw * (Math.max(0, Math.min(100, p.hp)) / 100), hbh);
+    ctx.font = "700 10.5px -apple-system, sans-serif";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "rgba(0,0,0,0.9)";
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.strokeText("Health", hbx + 5, hby + 11);
+    ctx.fillText("Health", hbx + 5, hby + 11);
+    ctx.textAlign = "right";
+    ctx.strokeText(`${Math.round(p.hp)}%`, hbx + hbw - 5, hby + 11);
+    ctx.fillText(`${Math.round(p.hp)}%`, hbx + hbw - 5, hby + 11);
+
+    // 4 Live Combat Stat Rows with proportional bars
+    const rows = [
+      { lbl: "DMG Done",  val: `${fmtNum(ps.dmg)} (${fmtNum(ps.dmg / elapsed)}/s)`, pct: ps.dmg / stAll.maxDmg, col: "#f97316", txt: "#fdba74" },
+      { lbl: "Heal Done", val: `${fmtNum(ps.heal)} (${fmtNum(ps.heal / elapsed)}/s)`, pct: ps.heal / stAll.maxHeal, col: "#22c55e", txt: "#86efac" },
+      { lbl: "DMG Taken", val: `${fmtNum(ps.dt)} (${fmtNum(ps.dt / elapsed)}/s)`, pct: ps.dt / stAll.maxDt, col: "#ef4444", txt: "#fca5a5" },
+      { lbl: "Aggro",     val: isAggro ? `${Math.round(ps.thr)}% (TANKING)` : `${Math.round(ps.thr)}%`, pct: ps.thr / 100, col: isAggro ? "#ef4444" : "#eab308", txt: isAggro ? "#fca5a5" : "#fde047" },
+    ];
+    let yCursor = cy + 44;
+    for (const r of rows) {
+      const rw = hbw, rh = 15;
+      ctx.fillStyle = "#16161b";
+      ctx.fillRect(hbx, yCursor, rw, rh);
+      ctx.fillStyle = r.col;
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(hbx, yCursor, rw * Math.min(1, Math.max(0, r.pct)), rh);
+      ctx.globalAlpha = 1.0;
+
+      ctx.font = "600 10px -apple-system, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#d4d4d8";
+      ctx.fillText(r.lbl, hbx + 5, yCursor + 11);
+      ctx.textAlign = "right";
+      ctx.fillStyle = r.txt;
+      ctx.font = "700 10px ui-monospace, monospace";
+      ctx.fillText(r.val, hbx + rw - 5, yCursor + 11);
+      yCursor += 18;
+    }
+
+    yCursor += 6;
+    if (debuffArr.length > 0) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#c084fc";
+      ctx.font = "700 10px -apple-system, sans-serif";
+      ctx.fillText("Debuff: " + debuffArr.join(", ").slice(0, 30), hbx, yCursor);
+      yCursor += 14;
+    }
+    if (hits.length > 0) {
+      yCursor += 2;
+      for (let h = hits.length - 1; h >= 0; h--) {
+        const ht = hits[h];
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#a1a1aa";
+        ctx.font = "500 9.5px -apple-system, sans-serif";
+        ctx.fillText(ht.spell.slice(0, 22), hbx, yCursor);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#f87171";
+        ctx.font = "700 9.5px ui-monospace, monospace";
+        ctx.fillText(`-${ht.dmg.toLocaleString()}`, hbx + hbw, yCursor);
+        yCursor += 13;
+      }
+    }
+    if (!hasFullStats) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#71717a";
+      ctx.font = "italic 9.5px -apple-system, sans-serif";
+      ctx.fillText("Re-record after /reload for DMG/Heal/Aggro", hbx, yCursor + 2);
+    }
+    ctx.restore();
+  }
+
+  // --- TOP BROADCAST HUD ---
+  ctx.save();
+  ctx.fillStyle = "#fafafa";
+  ctx.font = `800 ${reelsMode ? 38 : 32}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.textAlign = "left";
+  ctx.fillText(fmtTime(curTime), 18, reelsMode ? 44 : 38);
+
+  const tW = ctx.measureText(fmtTime(curTime)).width;
+  ctx.fillStyle = effSpeed !== speed ? "#facc15" : "#a1a1aa";
+  ctx.font = "700 12px -apple-system, sans-serif";
+  ctx.fillText(`${effSpeed}×  ${fight.mode}`, 18 + tW + 12, reelsMode ? 41 : 35);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#a1a1aa";
+  ctx.font = "600 11px -apple-system, sans-serif";
+  ctx.fillText("ALIVE", W - 18, 22);
+  ctx.fillStyle = "#fafafa";
+  ctx.font = "700 18px -apple-system, sans-serif";
+  ctx.fillText(`${aliveCount} / ${roster.length}`, W - 18, 41);
+
+  // Boss HP Bar
+  const barX = 18, barY = reelsMode ? 58 : 49, barW = W - 36, barH = 20;
+  ctx.fillStyle = "rgba(9, 9, 11, 0.90)";
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = state.bossHP > 30 ? "#15803d" : "#b91c1c";
+  ctx.fillRect(barX, barY, barW * (Math.max(0, Math.min(100, state.bossHP)) / 100), barH);
+  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX, barY, barW, barH);
+  for (const pct of [0.25, 0.5, 0.75]) {
+    ctx.beginPath();
+    ctx.moveTo(barX + barW * pct, barY);
+    ctx.lineTo(barX + barW * pct, barY + barH);
+    ctx.strokeStyle = "rgba(0,0,0,0.40)";
+    ctx.stroke();
+  }
+  const barTitle = (fight.boss && fight.boss !== "[name]") ? fight.boss : fight.zone;
+  ctx.font = "700 12px -apple-system, sans-serif";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(0,0,0,0.90)";
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.strokeText(barTitle, barX + 8, barY + 14);
+  ctx.fillText(barTitle, barX + 8, barY + 14);
+  ctx.textAlign = "right";
+  ctx.strokeText(`${state.bossHP.toFixed(1)}%`, barX + barW - 8, barY + 14);
+  ctx.fillText(`${state.bossHP.toFixed(1)}%`, barX + barW - 8, barY + 14);
+
+  // Feature 3: Animated Boss Cast Bar (right below Boss HP bar)
+  if (activeCast) {
+    const cbY = barY + barH + 5;
+    const cbW = Math.min(260, barW * 0.55);
+    const cbX = W - 18 - cbW;
+    const cbH = 17;
+    ctx.fillStyle = "rgba(9, 9, 11, 0.92)";
+    ctx.fillRect(cbX, cbY, cbW, cbH);
+    ctx.fillStyle = "#b45309";
+    ctx.fillRect(cbX, cbY, cbW * activeCast.prog, cbH);
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cbX, cbY, cbW, cbH);
+    ctx.font = "700 11px -apple-system, sans-serif";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0,0,0,0.92)";
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.strokeText(activeCast.spell, cbX + 7, cbY + 12.5);
+    ctx.fillText(activeCast.spell, cbX + 7, cbY + 12.5);
+    ctx.textAlign = "right";
+    ctx.strokeText(`${activeCast.rem.toFixed(1)}s`, cbX + cbW - 7, cbY + 12.5);
+    ctx.fillText(`${activeCast.rem.toFixed(1)}s`, cbX + cbW - 7, cbY + 12.5);
+  }
+
+  // Deaths counter + Bloodlust badge
+  ctx.textAlign = "left";
+  ctx.font = "800 18px -apple-system, sans-serif";
+  ctx.fillStyle = deathsSoFar > 0 ? "#ef4444" : "#fafafa";
+  ctx.fillText(`${deathsSoFar}`, 18, barY + 38);
+  const dW = ctx.measureText(`${deathsSoFar}`).width;
+  ctx.fillStyle = "#a1a1aa";
+  ctx.font = "600 13px -apple-system, sans-serif";
+  ctx.fillText(deathsSoFar === 1 ? "death" : "deaths", 18 + dW + 7, barY + 37);
+
+  if (activeLust) {
+    const lx = 18 + dW + 64;
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "700 12px -apple-system, sans-serif";
+    ctx.fillText(`⚡ ${activeLust.spell} (${Math.ceil(activeLust.rem)}s)`, lx, barY + 37);
+  }
+
+  // Death Count Card
+  if (showDeathCard && deathsSoFar > 0) {
+    const entries = Object.entries(deathsByPlayer).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const cardW = Math.min(270, W - 36);
+    const cardH = 26 + entries.length * 23;
+    const cardX = 18;
+    const cardY = H - cardH - (reelsMode ? 110 : 16);
+
+    ctx.fillStyle = "rgba(9, 9, 11, 0.88)";
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#a1a1aa";
+    ctx.font = "700 11px -apple-system, sans-serif";
+    ctx.fillText("DEATHS", cardX + 10, cardY + 16);
+
+    entries.forEach(([idxStr, cnt], rowI) => {
+      const pl = roster[Number(idxStr) - 1] || { n: "Player", c: "WARRIOR" };
+      const y = cardY + 36 + rowI * 22;
+      drawClassIconCircle(cardX + 17, y - 4, 8, pl.c, false);
+      ctx.fillStyle = CLASS_COLORS[pl.c] || "#fff";
+      ctx.font = "600 12.5px -apple-system, sans-serif";
+      ctx.fillText(pl.n, cardX + 30, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#ef4444";
+      ctx.fillText("☠".repeat(Math.min(cnt, 5)), cardX + cardW - 10, y);
+      ctx.textAlign = "left";
+    });
+  }
+
+  // Feature 4: Reels Director Captions Overlay
+  const activeCap = captions.find(c => curTime >= c.t && curTime <= c.t + c.dur);
+  if (activeCap) {
+    const fontSize = reelsMode ? 24 : 26;
+    ctx.font = `900 ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.textAlign = "center";
+    const subY = reelsMode ? H - 64 : H - 42;
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(0,0,0,0.92)";
+    ctx.strokeText(activeCap.text, W * 0.5, subY);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(activeCap.text, W * 0.5, subY);
+  }
+  ctx.restore();
+
+  const dur = fight.duration || 0;
+  document.getElementById("timeReadout").innerHTML = `${fmtTime(curTime)} <span>/ ${fmtTime(dur)}</span>`;
+  document.getElementById("scrubber").value = curTime;
+  renderPartyStats(false);
+}
+
+function loop(ts) {
+  if (playing && fight) {
+    if (lastFrameTs !== null) {
+      const dt = Math.min(0.1, (ts - lastFrameTs) / 1000);
+      curTime += dt * getEffectiveSpeed(curTime);
+      if (curTime >= (fight.duration || 0)) {
+        curTime = fight.duration || 0;
+        playing = false;
+        updatePlayBtn();
+      }
+    }
+    lastFrameTs = ts;
+    drawFrame();
+  } else {
+    lastFrameTs = null;
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function updatePlayBtn() {
+  document.getElementById("btnPlay").textContent = playing ? "❚❚ Pause" : "▶ Play";
+}
+
+// --- Controls ---
+document.getElementById("btnToggleSide").onclick = () => document.getElementById("sidebar").classList.toggle("collapsed");
+document.getElementById("btnToggleRight").onclick = (e) => {
+  const col = document.getElementById("rightDrawer").classList.toggle("collapsed");
+  e.target.classList.toggle("on", !col);
+};
+document.querySelectorAll("#rightTabSeg button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("#rightTabSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    const tab = b.dataset.rtab;
+    document.getElementById("tabParty").style.display = tab === "party" ? "flex" : "none";
+    document.getElementById("tabEvents").style.display = tab === "events" ? "flex" : "none";
+    document.getElementById("tabDirector").style.display = tab === "director" ? "flex" : "none";
+    if (tab === "party") renderPartyStats(true);
+  };
+});
+document.querySelectorAll("#partyMetricSeg button").forEach(b => {
+  b.onclick = () => {
+    partyMetric = b.dataset.pm;
+    document.querySelectorAll("#partyMetricSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    renderPartyStats(true);
+  };
+});
+document.querySelectorAll("#evFilterSeg button").forEach(b => {
+  b.onclick = () => {
+    evFilter = b.dataset.ef;
+    document.querySelectorAll("#evFilterSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    renderEventFeed();
+  };
+});
+
+// Director Actions
+document.getElementById("btnAddCaption").onclick = () => {
+  const txt = document.getElementById("capText").value.trim();
+  const dur = Math.max(0.5, parseFloat(document.getElementById("capDur").value) || 2.5);
+  if (!txt) return;
+  captions.push({ t: Math.round(curTime * 10) / 10, dur, text: txt });
+  document.getElementById("capText").value = "";
+  renderDirectorLists();
+  renderDeathTicks();
+  drawFrame();
+};
+document.getElementById("btnAddSlo").onclick = () => {
+  const dur = Math.max(0.5, parseFloat(document.getElementById("sloDur").value) || 3.0);
+  const rate = parseFloat(document.getElementById("sloSpeed").value) || 0.25;
+  slowmoCues.push({ t: Math.round(curTime * 10) / 10, dur, rate });
+  renderDirectorLists();
+  drawFrame();
+};
+document.getElementById("btnClearDirector").onclick = () => {
+  captions = [];
+  slowmoCues = [];
+  renderDirectorLists();
+  renderDeathTicks();
+  drawFrame();
+};
+document.getElementById("btnAutoDirect").onclick = () => {
+  if (!fight) return;
+  captions = [];
+  slowmoCues = [];
+  // Detect death clusters within 2s windows
+  const deaths = parsedEvents.filter(e => e.kind === "DEATH");
+  let i = 0;
+  while (i < deaths.length) {
+    let j = i;
+    while (j + 1 < deaths.length && deaths[j + 1].t - deaths[i].t <= 2.0) j++;
+    const cnt = j - i + 1;
+    const t0 = deaths[i].t;
+    const sp = deaths[i].spell;
+    if (cnt >= 2) {
+      captions.push({ t: Math.max(0, t0 - 1.2), dur: 3.2, text: `${cnt} dead to ${sp}!` });
+      slowmoCues.push({ t: Math.max(0, t0 - 1.0), dur: 2.5, rate: 0.25 });
+    } else {
+      const pl = (fight.roster || [])[deaths[i].idx - 1];
+      captions.push({ t: Math.max(0, t0 - 0.8), dur: 2.4, text: `${pl ? pl.n : "Player"} dies to ${sp}.` });
+    }
+    i = j + 1;
+  }
+  const rezzes = parsedEvents.filter(e => e.kind === "REZ");
+  if (rezzes.length >= 2) {
+    captions.push({ t: rezzes[0].t, dur: 2.5, text: `${rezzes.length} players get back up!` });
+  }
+  renderDirectorLists();
+  renderDeathTicks();
+  drawFrame();
+};
+
+// Shareable Public Link (Feature 5)
+document.getElementById("btnShare").onclick = async () => {
+  if (!fight) return;
+  const statusEl = document.getElementById("exportStatus");
+  statusEl.textContent = "Uploading share link...";
+  const payload = { ...fight, captions, slowmoCues };
+  // If running on localhost, share directly to the user's public VPS if reachable, else local /api/share
+  const isLocal = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+  const targetEndpoint = isLocal ? `${PUBLIC_SHARE_FALLBACK}/api/share` : "api/share";
+  try {
+    let res = await fetch(targetEndpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok && isLocal) {
+      res = await fetch("api/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+    }
+    const data = await res.json();
+    if (data.id) {
+      const fullUrl = data.url && data.url.startsWith("http")
+        ? data.url
+        : `${location.origin}${location.pathname}?s=${data.id}`;
+      try { await navigator.clipboard.writeText(fullUrl); } catch (e) {}
+      statusEl.innerHTML = `Link copied: <a href="${fullUrl}" target="_blank" style="color:#86efac;text-decoration:underline">${fullUrl}</a>`;
+    } else {
+      statusEl.textContent = data.error || "Share failed";
+    }
+  } catch (err) {
+    statusEl.textContent = "Share error: " + err.message;
+  }
+};
+
+document.getElementById("btnPlay").onclick = () => {
+  if (!fight) return;
+  if (curTime >= (fight.duration || 0)) curTime = 0;
+  playing = !playing;
+  updatePlayBtn();
+};
+document.getElementById("btnRestart").onclick = () => { curTime = 0; playing = true; updatePlayBtn(); };
+document.getElementById("scrubber").oninput = (e) => { curTime = parseFloat(e.target.value) || 0; drawFrame(); };
+document.querySelectorAll("#speedSeg button").forEach(b => {
+  b.onclick = () => {
+    speed = parseFloat(b.dataset.speed);
+    document.querySelectorAll("#speedSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    drawFrame();
+  };
+});
+document.querySelectorAll(".side-filters button[data-filter]").forEach(p => {
+  p.onclick = () => {
+    activeFilter = p.dataset.filter;
+    document.querySelectorAll(".side-filters button[data-filter]").forEach(x => x.classList.remove("active"));
+    p.classList.add("active");
+    renderFightList();
+  };
+});
+document.querySelectorAll("#aspectSeg button").forEach(b => {
+  b.onclick = () => {
+    reelsMode = b.dataset.aspect === "9:16";
+    document.querySelectorAll("#aspectSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    canvas.width = reelsMode ? 540 : 1280;
+    canvas.height = reelsMode ? 960 : 720;
+    drawFrame();
+  };
+});
+document.querySelectorAll("#mapSeg button").forEach(b => {
+  b.onclick = () => {
+    mapZoomMode = b.dataset.map;
+    document.querySelectorAll("#mapSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    if (mapZoomMode === "zoomed") { userZoomMul = 1.0; panOffsetX = 0; panOffsetY = 0; }
+    drawFrame();
+  };
+});
+document.getElementById("btnCamFollow").onclick = (e) => {
+  camFollow = !camFollow;
+  e.target.classList.toggle("on", camFollow);
+  camX = null; camY = null; camSpanW = null; camSpanH = null;
+  bossMapX = null; bossMapY = null;
+  panOffsetX = 0; panOffsetY = 0; userZoomMul = 1.0;
+  drawFrame();
+};
+document.getElementById("btnRange").onclick = (e) => { showRange = !showRange; e.target.classList.toggle("on", showRange); drawFrame(); };
+document.getElementById("btnNames").onclick = (e) => { showNames = !showNames; e.target.classList.toggle("on", showNames); drawFrame(); };
+document.getElementById("btnDeathsPanel").onclick = (e) => { showDeathCard = !showDeathCard; e.target.classList.toggle("on", showDeathCard); drawFrame(); };
+document.getElementById("btnRefresh").onclick = () => fetchFightList(true);
+
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (mapZoomMode === "full") {
+    mapZoomMode = "zoomed";
+    document.querySelectorAll("#mapSeg button").forEach(x => x.classList.toggle("active", x.dataset.map === "zoomed"));
+  }
+  const factor = e.deltaY < 0 ? 1.18 : 0.85;
+  userZoomMul = Math.min(5.0, Math.max(0.25, userZoomMul * factor));
+  drawFrame();
+}, { passive: false });
+
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || mapZoomMode === "full") return;
+  isPanning = true; didPan = false;
+  panLastX = e.clientX; panLastY = e.clientY;
+});
+window.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  if (isPanning) {
+    const dx = e.clientX - panLastX;
+    const dy = e.clientY - panLastY;
+    if (Math.hypot(dx, dy) > 3) didPan = true;
+    panLastX = e.clientX; panLastY = e.clientY;
+    const scalePerCssPx = (camSpanW || 120) / (userZoomMul * Math.max(1, rect.width));
+    panOffsetX -= dx * scalePerCssPx;
+    panOffsetY -= dy * scalePerCssPx;
+    drawFrame();
+    return;
+  }
+  // Live hover detection for Hero Inspector Card
+  if (e.target === canvas) {
+    const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+    let hit = null;
+    for (const tok of lastTokenScreenPos) {
+      if (Math.hypot(mx - tok.x, my - tok.y) <= tok.r) { hit = tok.idx; break; }
+    }
+    if (hit !== hoveredIdx) { hoveredIdx = hit; drawFrame(); }
+  } else if (hoveredIdx !== null) {
+    hoveredIdx = null;
+    drawFrame();
+  }
+});
+window.addEventListener("mouseup", () => { isPanning = false; });
+
+canvas.onclick = (e) => {
+  if (didPan) { didPan = false; return; }
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+  let hit = null;
+  for (const tok of lastTokenScreenPos) {
+    if (Math.hypot(mx - tok.x, my - tok.y) <= tok.r) { hit = tok.idx; break; }
+  }
+  selectedIdx = (selectedIdx === hit) ? null : hit;
+  renderPartyStats(true);
+  drawFrame();
+};
+
+document.getElementById("luaFileInput").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  const res = await fetch("api/parse-lua", { method: "POST", body: text });
+  const data = await res.json();
+  if (data.fights) {
+    for (const f of data.fights) uploadedFights[f.uid] = f;
+    await fetchFightList(true);
+    if (data.fights[0]) loadFight(data.fights[0].uid);
+  }
+};
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT" && e.target.tagName !== "SELECT") {
+    e.preventDefault();
+    document.getElementById("btnPlay").click();
+  }
+});
+
+document.getElementById("btnExport").onclick = async () => {
+  if (!fight || isExporting) return;
+  isExporting = true;
+  const statusEl = document.getElementById("exportStatus");
+  const btn = document.getElementById("btnExport");
+  btn.textContent = "Recording...";
+  statusEl.textContent = "Capturing...";
+
+  const stream = canvas.captureStream(30);
+  const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+
+  rec.onstop = async () => {
+    const blob = new Blob(chunks, { type: "video/webm" });
+    if (hasFfmpeg) {
+      statusEl.textContent = "Encoding MP4...";
+      const res = await fetch("api/export-mp4", { method: "POST", body: blob });
+      if (res.ok) {
+        const mp4 = await res.blob();
+        downloadBlob(mp4, `${(fight.boss || "raid-replay").replace(/[^a-z0-9_-]/gi, "_")}.mp4`);
+        statusEl.textContent = "Saved MP4";
+      } else {
+        downloadBlob(blob, "raid-replay.webm");
+        statusEl.textContent = "Saved WebM";
+      }
+    } else {
+      downloadBlob(blob, "raid-replay.webm");
+      statusEl.textContent = "Saved WebM";
+    }
+    btn.textContent = "Export MP4";
+    isExporting = false;
+    setTimeout(() => { statusEl.textContent = ""; }, 3500);
+  };
+
+  curTime = 0;
+  playing = true;
+  updatePlayBtn();
+  rec.start();
+
+  const waitEnd = setInterval(() => {
+    if (!playing || curTime >= (fight.duration || 0)) {
+      clearInterval(waitEnd);
+      rec.stop();
+    }
+  }, 120);
+};
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+initApp();
+</script>
+</body>
+</html>
