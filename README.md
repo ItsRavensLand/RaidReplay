@@ -38,22 +38,18 @@ Already recorded a fight? Just open the hosted **RaidReplay Web Studio** and dro
 ## Installation
 
 ### 1. Install the WoW 3.3.5a Addon
-1. Download the latest `RaidReplay-v1.0.zip` from **Releases** (or copy `Addon/RaidReplay/` from this repo).
+1. Download the latest `RaidReplay-v1.1.zip` from **Releases** (or copy `Addon/RaidReplay/` from this repo).
 2. Extract the `RaidReplay` folder into:
    ```
    <WoW 3.3.5a>/Interface/AddOns/RaidReplay/
    ```
 3. Launch WoW and verify **RaidReplay** is enabled in AddOns.
 
-### 2. Record a Fight
-- **Automatic:** Just pull any Raid or 5-man Heroic/Normal boss. A small `REC 0:00` indicator appears at the top of your screen.
-- **Manual:**
-  - `/replay start [label]` — Start recording manually
-  - `/replay stop` — Stop & save
-  - `/replay list` — List saved fights
-  - `/replay raid` / `/replay dg` — Toggle auto-recording for Raids / Dungeons
-  - `/replay clear` — Clear saved fights
-- Run **`/reload`** (or log out) to flush recorded fights to `WTF/Account/<ACCOUNT>/SavedVariables/RaidReplay.lua`.
+### 2. Record a Fight (In-Game UI or Slash Commands)
+- **In-Game Obsidian UI (v1.1):** Click the draggable **`Replay`** mini pill (or type `/replay`) to open the control panel — 1-click **Start Rec / Stop & Save**, **Save `/reload`**, **Auto Raid / Auto DG / Mini Pill** toggle pills, scrollable saved fights list with hover details & per-fight delete, and a 1-click **Copy Web Studio URL** popup. Right-click the mini pill to start/stop recording immediately.
+- **Automatic:** Just pull any Raid or 5-man Heroic/Normal boss — the pill switches to a live `REC 0:00` timer automatically.
+- **Slash Commands:** `/replay` (open UI), `/replay start [label]`, `/replay stop`, `/replay list`, `/replay raid`, `/replay dg`, `/replay pill`, `/replay clear`.
+- Click **Save `/reload`** (or type `/reload`) to flush recorded fights to `WTF/Account/<ACCOUNT>/SavedVariables/RaidReplay.lua`.
 
 ### 3. Watch & Share Your Replays
 - **Easiest (Zero Setup):** Open https://31-70-102-188.sslip.io/replay/, click **Load .lua**, and pick your `RaidReplay.lua`.
